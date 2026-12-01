@@ -27,6 +27,12 @@ class LanguageAnalysis(BaseModel):
     clarification_question: Optional[str] = Field(
         default=None, description="Question to ask the user to resolve ambiguity."
     )
+    service_error: bool = Field(
+        default=False, description="True if an AI service error prevented language analysis."
+    )
+    error_message: Optional[str] = Field(
+        default=None, description="Safe error explanation if service_error is True."
+    )
 
 
 class TaskClassification(BaseModel):

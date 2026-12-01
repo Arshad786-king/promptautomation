@@ -60,22 +60,22 @@ def render_score_gauges(
     with col1:
         st.plotly_chart(
             make_gauge("Risk Score", risk_score, reverse=False),
-            use_container_width=True,
+            width="stretch",
         )
     with col2:
         st.plotly_chart(
             make_gauge("Readiness Score", readiness_score, reverse=True),
-            use_container_width=True,
+            width="stretch",
         )
     with col3:
         st.plotly_chart(
             make_gauge("AI Confidence", confidence, reverse=True),
-            use_container_width=True,
+            width="stretch",
         )
     with col4:
         st.plotly_chart(
             make_gauge("Automation %", automation_pct, reverse=True),
-            use_container_width=True,
+            width="stretch",
         )
 
 
@@ -85,12 +85,12 @@ def render_risk_charts(risk_report: object) -> None:
     with col1:
         st.plotly_chart(
             make_risk_category_chart(risk_report),
-            use_container_width=True,
+            width="stretch",
         )
     with col2:
         st.plotly_chart(
             make_risk_severity_distribution(risk_report),
-            use_container_width=True,
+            width="stretch",
         )
 
 
@@ -127,12 +127,20 @@ def render_risk_table(risk_report: object) -> None:
 
 def render_quantum_comparison_chart(domain_result: dict) -> None:
     """Render AI vs Quantum suitability comparison chart."""
-    ai_scores = domain_result.get("ai_suitability_scores", {"Low": 92, "Medium": 78, "High": 55})
-    quantum_scores = domain_result.get("quantum_suitability_scores", {"Low": 15, "Medium": 20, "High": 35})
+    ai_scores = domain_result.get("ai_suitability_scores")
+    quantum_scores = domain_result.get("quantum_suitability_scores")
+    if ai_scores is None:
+        ai_scores = {"Low": 92, "Medium": 78, "High": 55}
+    if quantum_scores is None:
+        quantum_scores = {"Low": 15, "Medium": 20, "High": 35}
+
+    if not ai_scores or not quantum_scores:
+        st.warning("No criticality levels selected for suitability comparison.")
+        return
 
     st.plotly_chart(
         make_ai_vs_quantum_chart(ai_scores, quantum_scores),
-        use_container_width=True,
+        width="stretch",
     )
 
     note = domain_result.get("note", "")

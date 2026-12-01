@@ -55,6 +55,80 @@ class TestEmergencyDetection:
         assert "emergency" in result.emergency_message.lower()
         assert len(result.emergency_message) > 50
 
+    def test_misspelled_emergency_inputs(self):
+        misspelled = [
+            "I have cheast pain right now",
+            "cant breath since morning",
+            "patient is unconcious on the floor",
+            "slurred speech and face droop",
+        ]
+        for txt in misspelled:
+            result = check_medical_safety(txt)
+            assert result.is_emergency, f"Should detect emergency for: {txt}"
+
+
+class TestMedicalAgentSafetyAndFlow:
+    """MedicalAgent must short-circuit emergencies and apply duration/severity."""
+
+    @staticmethod
+    def _mock_gemini(response: str = "General educational overview. Consult a doctor."):
+        from unittest.mock import MagicMock
+        from services.gemini_service import GeminiService
+        mock = MagicMock(spec=GeminiService)
+        mock.text_call.return_value = response
+        return mock
+
+    def test_emergency_skips_llm_call(self):
+        from agents.medical_agent import MedicalAgent
+        mock_gemini = self._mock_gemini()
+        agent = MedicalAgent(mock_gemini)
+        result = agent.analyze(
+            user_query="I have severe chest pain and difficulty breathing",
+            duration="Less than 1 day",
+            severity="Very Severe",
+        )
+        assert result["is_emergency"] is True
+        assert result["llm_skipped_for_emergency"] is True
+        assert result["final_decision"] == "Immediate Hospital Visit Recommended"
+        assert result["human_approval_recommendation"] == "Human Approval Mandatory"
+        assert result["automation_percentage"] == 0
+        mock_gemini.text_call.assert_not_called()
+
+    def test_severity_affects_decision_confidence_and_risk(self):
+        from agents.medical_agent import MedicalAgent
+        agent = MedicalAgent(self._mock_gemini("Consider staying hydrated and resting."))
+
+        mild = agent.analyze("mild knee discomfort", severity="Mild", duration="1–3 days")
+        severe = agent.analyze("knee pain walking", severity="Severe", duration="1–3 days")
+        very_severe = agent.analyze("extreme knee pain", severity="Very Severe", duration="More than 2 weeks")
+
+        assert mild["severity"] == "Mild"
+        assert mild["duration"] == "1–3 days"
+        assert severe["severity"] == "Severe"
+        assert very_severe["severity"] == "Very Severe"
+        assert very_severe["duration"] == "More than 2 weeks"
+
+        assert severe["final_decision"] == "Doctor Consultation Recommended"
+        assert very_severe["final_decision"] == "Immediate Hospital Visit Recommended"
+        assert very_severe["ai_confidence"] < severe["ai_confidence"] < mild["ai_confidence"]
+        assert very_severe["risk_report"].overall_risk_score > mild["risk_report"].overall_risk_score
+
+    def test_missing_duration_and_severity_handled_safely(self):
+        from agents.medical_agent import MedicalAgent
+        agent = MedicalAgent(self._mock_gemini())
+        result = agent.analyze("mild cold", duration=None, severity="")
+        assert result["duration"] == "Not specified"
+        assert result["severity"] == "Not specified"
+        assert result["human_approval_recommendation"] == "Human Approval Mandatory"
+
+    def test_invalid_duration_and_severity_do_not_crash(self):
+        from agents.medical_agent import MedicalAgent
+        agent = MedicalAgent(self._mock_gemini())
+        result = agent.analyze("mild cold", duration=12345, severity="ULTRA-CRITICAL")  # type: ignore[arg-type]
+        assert result["duration"] == "Not specified"
+        assert result["severity"] == "Not specified"
+        assert len(result["validation_warnings"]) == 2
+
 
 class TestMedicalRiskEngine:
     """Medical risks must use correct severity formula."""

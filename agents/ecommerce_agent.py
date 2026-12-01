@@ -106,6 +106,11 @@ class EcommerceAgent:
 
         # 8. Determine automation recommendation (deterministic)
         approval_rec = self._determine_approval(user_request, order_data)
+        automation_pct = (
+            40 if approval_rec == "Human Approval Mandatory"
+            else 55 if approval_rec == "Human Review Required"
+            else 85
+        )
 
         return {
             "domain": "ecommerce",
@@ -134,6 +139,7 @@ class EcommerceAgent:
             "ai_analysis": ai_analysis,
             "risk_report": risk_report,
             "human_approval_recommendation": approval_rec,
+            "automation_percentage": automation_pct,
         }
 
     @staticmethod

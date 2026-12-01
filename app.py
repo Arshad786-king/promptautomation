@@ -73,13 +73,18 @@ def _init_database() -> bool:
         return False
 
 
-# ── Initialise Orchestrator (cached across sessions) ──────────────────────────
+# ── Initialise Orchestrator (cached on success only) ──────────────────────────
 @st.cache_resource
+def _create_orchestrator():
+    from agents.orchestrator import Orchestrator
+    return Orchestrator()
+
+
 def _get_orchestrator():
     try:
-        from agents.orchestrator import Orchestrator
-        return Orchestrator(), None
+        return _create_orchestrator(), None
     except Exception as exc:
+        logger.error("Failed to initialise Orchestrator: %s", exc, exc_info=True)
         return None, str(exc)
 
 
@@ -127,7 +132,7 @@ def main() -> None:
 
     # ── Sidebar Navigation ────────────────────────────────────────────────────
     with st.sidebar:
-        st.image("https://img.shields.io/badge/Q--AIRA-v1.0.0-blue?style=for-the-badge", use_container_width=True)
+        st.image("https://img.shields.io/badge/Q--AIRA-v1.0.0-blue?style=for-the-badge", width="stretch")
         st.markdown("---")
 
         section = st.radio(
@@ -314,6 +319,9 @@ def _render_task_analyzer(orchestrator, response_language: str) -> None:
                 response_language=response_language,
             )
 
+        if result.is_emergency:
+            render_emergency_warning(result.emergency_message)
+
         if result.requires_clarification:
             st.warning(f"🤔 **Clarification needed:** {result.clarification_question}")
             return
@@ -459,6 +467,7 @@ def _render_ecommerce(orchestrator, response_language: str) -> None:
                 response_language=response_language,
                 order_id=order_id.strip().upper(),
                 customer_id=customer_id.strip().upper(),
+                task_type="ecommerce",
             )
 
         if not result.success:
@@ -560,10 +569,13 @@ def _render_medical(orchestrator, response_language: str) -> None:
             st.error("AI engine not available. Please check your GOOGLE_API_KEY.")
             return
 
-        with st.spinner("🏥 Analyzing symptoms and running safety checks..."):
+        with st.spinner("🏥 Running deterministic safety check and medical analysis..."):
             result = orchestrator.process(
                 raw_input=symptoms,
                 response_language=response_language,
+                task_type="medical",
+                duration=duration,
+                severity=severity,
             )
 
         # Emergency warning takes absolute priority
@@ -575,6 +587,11 @@ def _render_medical(orchestrator, response_language: str) -> None:
             return
 
         dr = result.domain_result or {}
+
+        st.markdown(
+            f"**Reported Duration:** `{dr.get('duration', duration)}` | "
+            f"**Reported Severity:** `{dr.get('severity', severity)}`"
+        )
 
         # Final decision
         final_decision = dr.get("final_decision", "Educational Purpose Only")
@@ -588,13 +605,19 @@ def _render_medical(orchestrator, response_language: str) -> None:
         # Always show human approval
         render_human_approval_badge("Human Approval Mandatory")
 
-        # Scores (conservative)
+        # Scores (derived from computed risk report & severity/duration policy)
         confidence = dr.get("ai_confidence", 40)
         automation_pct = dr.get("automation_percentage", 30)
-        tc = result.task_classification
+        readiness_score = dr.get("automation_readiness_score", 25)
+        risk_report = dr.get("risk_report")
+        computed_risk_score = (
+            risk_report.overall_risk_score
+            if risk_report and hasattr(risk_report, "overall_risk_score")
+            else 70
+        )
         render_score_gauges(
-            risk_score=70,
-            readiness_score=25,
+            risk_score=computed_risk_score,
+            readiness_score=readiness_score,
             confidence=confidence,
             automation_pct=automation_pct,
         )
@@ -640,6 +663,14 @@ def _render_quantum(orchestrator, response_language: str) -> None:
         submitted = st.form_submit_button("⚛️ Generate Comparison", type="primary")
 
     if submitted:
+        if not levels:
+            st.warning("⚠️ Please select at least one criticality level (Low, Medium, or High) to run the comparison.")
+            return
+
+        if not user_request.strip():
+            st.warning("⚠️ Please enter a comparison request.")
+            return
+
         if orchestrator is None:
             st.error("AI engine not available. Please check your GOOGLE_API_KEY.")
             return
@@ -648,6 +679,8 @@ def _render_quantum(orchestrator, response_language: str) -> None:
             result = orchestrator.process(
                 raw_input=user_request,
                 response_language=response_language,
+                task_type="quantum",
+                criticality_levels=levels,
             )
 
         if not result.success:
@@ -655,6 +688,9 @@ def _render_quantum(orchestrator, response_language: str) -> None:
             return
 
         dr = result.domain_result or {}
+
+        analyzed = dr.get("criticality_levels_analyzed", levels)
+        st.markdown(f"**Criticality Levels Analyzed:** {', '.join(analyzed)}")
 
         # Suitability chart
         st.markdown("### 📊 Suitability Comparison")

@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     # ── Gemini ────────────────────────────────────────────────────────────────
     google_api_key: str = Field(
         ...,  # Required — no default
+        repr=False,
         description="Google Gemini API key. Must be set in .env.",
     )
     gemini_model: str = Field(
@@ -57,11 +58,17 @@ class Settings(BaseSettings):
         le=8192,
         description="Maximum output tokens per Gemini call.",
     )
+    gemini_timeout_seconds: float = Field(
+        default=30.0,
+        ge=5.0,
+        le=120.0,
+        description="Timeout in seconds for Gemini API requests.",
+    )
 
     # ── Database ──────────────────────────────────────────────────────────────
     db_path: str = Field(
         default="database/qaira.db",
-        description="Relative path to the SQLite database file.",
+        description="Path to the SQLite database file (relative to project root if not absolute).",
     )
 
     # ── Application ───────────────────────────────────────────────────────────
@@ -77,6 +84,7 @@ class Settings(BaseSettings):
     )
     session_secret: str = Field(
         default="change_this_in_production",
+        repr=False,
         description="Secret key for session management.",
     )
 
@@ -84,7 +92,10 @@ class Settings(BaseSettings):
     @property
     def db_path_resolved(self) -> Path:
         """Return the absolute path to the SQLite database."""
-        return Path(self.db_path).resolve()
+        path = Path(self.db_path)
+        if path.is_absolute():
+            return path
+        return (_PROJECT_ROOT / path).resolve()
 
     @field_validator("google_api_key")
     @classmethod

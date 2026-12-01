@@ -53,58 +53,61 @@ class TestSettingsDefaults:
 
     def test_default_model(self):
         with patch.dict(os.environ, {"GOOGLE_API_KEY": "test_key"}, clear=False):
-            s = Settings()
-            assert s.gemini_model == "gemini-2.0-flash"
+            s = Settings(_env_file=None)
+            assert s.gemini_model == "gemini-3.5-flash-lite"
 
     def test_default_temperature(self):
         with patch.dict(os.environ, {"GOOGLE_API_KEY": "test_key"}, clear=False):
-            s = Settings()
+            s = Settings(_env_file=None)
             assert s.gemini_temperature == 0.3
 
     def test_default_log_level(self):
         with patch.dict(os.environ, {"GOOGLE_API_KEY": "test_key"}, clear=False):
-            s = Settings()
+            s = Settings(_env_file=None)
             assert s.log_level == "INFO"
 
     def test_default_db_path(self):
         with patch.dict(os.environ, {"GOOGLE_API_KEY": "test_key"}, clear=False):
-            s = Settings()
+            s = Settings(_env_file=None)
             assert s.db_path == "database/qaira.db"
+
+    def test_db_path_resolved_anchors_to_project_root(self):
+        with patch.dict(os.environ, {"GOOGLE_API_KEY": "test_key"}, clear=False):
+            s = Settings(_env_file=None)
+            assert s.db_path_resolved == (_PROJECT_ROOT / "database" / "qaira.db").resolve()
 
 
 class TestGetSettingsError:
     """get_settings() should raise ConfigurationError with actionable hints."""
 
-    def test_missing_key_raises_configuration_error(self):
-        """When GOOGLE_API_KEY is not set, get_settings raises ConfigurationError."""
+    def test_missing_key_raises_configuration_error(self, tmp_path):
+        """When GOOGLE_API_KEY is not set and .env is missing, get_settings raises ConfigurationError."""
+        import config
         from config import get_settings
 
-        # Clear the lru_cache so we get a fresh attempt
         get_settings.cache_clear()
-
-        # Remove GOOGLE_API_KEY from environment and prevent .env fallback
+        missing_env = tmp_path / "nonexistent.env"
         env_without_key = {k: v for k, v in os.environ.items() if k != "GOOGLE_API_KEY"}
-        with patch.dict(os.environ, env_without_key, clear=True):
+        with patch.dict(os.environ, env_without_key, clear=True), \
+             patch.object(config, "_ENV_FILE", missing_env), \
+             patch.object(config, "Settings", side_effect=lambda: Settings(_env_file=missing_env)):
             with pytest.raises(ConfigurationError) as exc_info:
                 get_settings()
             msg = str(exc_info.value)
             assert "GOOGLE_API_KEY" in msg or ".env" in msg
             assert "aistudio.google.com" in msg
 
-        # Reset cache for other tests
         get_settings.cache_clear()
 
     def test_error_message_does_not_contain_key_value(self):
-        """Error messages must never leak the actual API key."""
+        """Error messages and Settings repr must never leak the actual API key."""
         from config import get_settings
 
         get_settings.cache_clear()
-        with patch.dict(os.environ, {"GOOGLE_API_KEY": "test_key"}, clear=False):
-            s = get_settings()
-            # The key should not appear in any repr or str of Settings
-            settings_repr = repr(s)
-            # pydantic-settings may or may not mask; we just check our code
-            assert "test_key" not in str(ConfigurationError("test"))
+        with patch.dict(os.environ, {"GOOGLE_API_KEY": "secret_test_key_value"}, clear=False):
+            s = Settings(_env_file=None)
+            assert "secret_test_key_value" not in repr(s)
+            assert "secret_test_key_value" not in str(ConfigurationError("test"))
         get_settings.cache_clear()
 
 

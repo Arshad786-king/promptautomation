@@ -161,13 +161,35 @@ def default_ecommerce_risks() -> list[RiskEntry]:
     ]
 
 
-def default_medical_risks() -> list[RiskEntry]:
-    """Return deterministic baseline risks for medical AI assistance."""
+def default_medical_risks(
+    severity: str = "Not specified",
+    duration: str = "Not specified",
+    is_emergency: bool = False,
+) -> list[RiskEntry]:
+    """Return deterministic baseline risks for medical AI assistance, adjusted by clinical context."""
+    sev_norm = (severity or "Not specified").strip()
+    dur_norm = (duration or "Not specified").strip()
+
+    diagnostic_likelihood = 4
+    missed_emergency_likelihood = 2
+    regulatory_likelihood = 3
+
+    if is_emergency or sev_norm == "Very Severe":
+        diagnostic_likelihood = 5
+        missed_emergency_likelihood = 4
+        regulatory_likelihood = 4
+    elif sev_norm == "Severe" or dur_norm in ("More than 2 weeks", "Chronic"):
+        diagnostic_likelihood = 5
+        missed_emergency_likelihood = 3
+        regulatory_likelihood = 4
+    elif sev_norm == "Moderate":
+        missed_emergency_likelihood = 3
+
     return [
         build_risk_entry(
             "Technical", "Diagnostic Hallucination",
             "LLM may generate plausible-sounding but incorrect medical information.",
-            4, 5,
+            diagnostic_likelihood, 5,
             "Display clear AI disclaimer; use only for educational context.",
             "Expert review of AI outputs on a sample basis.",
             "Track user-reported inaccuracies.",
@@ -196,7 +218,7 @@ def default_medical_risks() -> list[RiskEntry]:
         build_risk_entry(
             "Business", "Regulatory Non-Compliance",
             "AI medical advice may breach healthcare regulations (e.g., MCI guidelines).",
-            3, 5,
+            regulatory_likelihood, 5,
             "Clearly label as educational; never diagnose or prescribe.",
             "Legal review of output templates.",
             "Annual regulatory compliance audit.",
@@ -205,9 +227,9 @@ def default_medical_risks() -> list[RiskEntry]:
         ),
         build_risk_entry(
             "Human Safety", "Missed Emergency",
-            "Emergency symptoms may not be caught if user bypasses safety checks.",
-            2, 5,
-            "Deterministic keyword checks run before every LLM call.",
+            "Emergency symptoms may not be caught if user phrasing bypasses keyword checks.",
+            missed_emergency_likelihood, 5,
+            "Deterministic keyword checks run before every LLM call; advise clinical assessment.",
             "Emergency alert trigger logging.",
             "Daily review of emergency alert logs.",
             "Reinforce keyword list; alert clinical team.",

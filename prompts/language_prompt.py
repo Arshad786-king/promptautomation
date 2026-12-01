@@ -24,6 +24,7 @@ CRITICAL RULES:
 - Never convert an ambiguous request into permission for a consequential action
 - If the user mentions an order or sensitive action, include it in detected_intent without assuming authorization
 - Preserve the user's meaning exactly
+- For informal Romanized Indian languages or typos where intent is clear (e.g. "naa order were can i know" -> "Where is my order?", "naku chest noppi undi" -> "I have chest pain"), normalize cleanly and set is_ambiguous = False
 """
 
 LANGUAGE_USER_TEMPLATE = """Analyze this user input and return the structured language analysis:

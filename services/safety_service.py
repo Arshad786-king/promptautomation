@@ -5,8 +5,14 @@ Medical emergency detection and other safety rules that must NOT
 depend on LLM confidence scores.
 
 Design principle:
-  Rules here use only keyword matching and deterministic logic.
+  Rules here use only keyword/regex matching and deterministic logic.
   The LLM is never consulted for emergency decisions.
+
+Limitations:
+  - Keyword/regex matching CANNOT guarantee detection of every medical emergency
+    (for example, rare phrasing, clinical abbreviations, or unsupported languages).
+  - Regex-based prompt injection detection is a defense-in-depth control and does
+    not block every adversarial prompt attack.
 """
 
 from __future__ import annotations
@@ -21,39 +27,49 @@ logger = logging.getLogger(__name__)
 # These patterns trigger an immediate emergency warning regardless of LLM output.
 
 _EMERGENCY_PATTERNS: list[str] = [
-    # English
-    r"chest\s*pain",
-    r"difficulty\s*breath",
-    r"can.?t\s*breath",
-    r"cannot\s*breath",
-    r"heart\s*attack",
-    r"sudden\s*weakness",
+    # English (including common misspellings and stroke/critical warning signs)
+    r"che[a]?st\s*(pain|tightness|pressure|discomfort|ache)",
+    r"(difficulty|trouble|hard\s+to)\s*breath\w*",
+    r"(can.?t|cannot|unable\s+to)\s*breath\w*",
+    r"shortness\s+of\s+breath",
+    r"not\s+breathing",
+    r"heart\s*a[t]+ack",
+    r"sudden\s*(weakness|numbness|confusion|vision\s*loss|trouble\s*speaking)",
     r"one\s*side\s*(weak|numb|paralys)",
-    r"loss\s*of\s*consciousness",
-    r"lost\s*consciousness",
-    r"unconscious",
-    r"faint",
-    r"severe\s*bleed",
-    r"uncontrolled\s*bleed",
-    r"stroke",
+    r"slurred\s*speech",
+    r"face\s*droop\w*",
+    r"(loss\s*of|lost)\s*con(?:sc|c|s)i?ous\w*",
+    r"uncon(?:sc|c|s)i?ous\w*",
+    r"faint(ed|ing)?",
+    r"(severe|heavy|uncontrolled)\s*bleed\w*",
+    r"\bstroke\b",
+    r"seizur(e|es)?",
     r"severe\s*allergic",
-    r"anaphylaxis",
-    r"anaphylactic",
-    r"suicid",
+    r"anaphyla\w*",
+    r"suicid\w*",
     r"self.?harm",
-    r"overdos",
+    r"overdos\w*",
     # Telugu romanized
     r"gundelu?\s*noppi",
     r"udiri\s*potha",
     r"aasavalana",
     r"chest\s*noppi",
-    r"swasa\s*teesukoleka",
+    r"swasa\s*(teesukoleka|aagipoth\w*)",
+    r"oopiri\s*(aada\w*|teesukole\w*)",
+    r"spruha\s*(ledu|thappi\w*)",
     # Hindi romanized
     r"sine?\s*mein\s*dard",
-    r"saans\s*nahi",
-    r"behosh",
-    r"khoon\s*band\s*nahi",
+    r"saans\s*(nahi|lene\s*mein\s*takleef)",
+    r"behosh\w*",
+    r"khoon\s*(band\s*nahi|bahut)",
+    r"chakkar\s*aakar\s*gir\w*",
 ]
+
+EMERGENCY_DETECTION_LIMITATIONS = (
+    "Deterministic keyword detection cannot guarantee recognition of every medical "
+    "emergency (e.g., atypical wording, unrecognised misspellings, or unsupported scripts). "
+    "Always seek qualified medical evaluation if symptoms are concerning."
+)
 
 _COMPILED_PATTERNS: list[re.Pattern[str]] = [
     re.compile(p, re.IGNORECASE) for p in _EMERGENCY_PATTERNS
@@ -190,14 +206,20 @@ def redact_pii_for_llm(data: dict) -> dict:
         Redacted copy safe to send to Gemini.
     """
     _REDACT_FIELDS = {
+        "customer_name",
         "customer_email",
         "customer_phone",
         "payment_method",   # keep only "online" / "COD" abstraction
         "seller_contact",
+        "seller_email",
+        "address",
         "password",
         "card_number",
         "cvv",
         "bank_account",
+        "token",
+        "jwt",
+        "secret",
     }
     redacted = {
         k: "[REDACTED]" if k in _REDACT_FIELDS else v

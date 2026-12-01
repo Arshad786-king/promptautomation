@@ -17,6 +17,7 @@ import sqlite3
 from typing import Optional
 
 from database.database import get_connection
+from services.validation_service import validate_customer_id, validate_order_id
 
 logger = logging.getLogger(__name__)
 
@@ -53,11 +54,24 @@ def get_order_by_id(
 
     Raises
     ------
+    ValueError
+        If order_id or requesting_customer_id fails format validation.
     OrderNotFoundError
         If the order does not exist.
     UnauthorizedAccessError
         If the authenticated customer does not own this order.
     """
+    valid_oid, oid_err = validate_order_id(order_id)
+    if not valid_oid:
+        raise ValueError(oid_err)
+
+    if not requesting_customer_id or not requesting_customer_id.strip():
+        raise UnauthorizedAccessError("Customer authorization ID is required.")
+
+    valid_cid, cid_err = validate_customer_id(requesting_customer_id)
+    if not valid_cid:
+        raise UnauthorizedAccessError(cid_err)
+
     conn = get_connection()
     try:
         cursor = conn.cursor()

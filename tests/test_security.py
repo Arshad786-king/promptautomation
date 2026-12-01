@@ -143,6 +143,18 @@ class TestPIIRedaction:
         redacted = redact_pii_for_llm(data)
         assert redacted["payment_method"] == "[REDACTED]"
 
+    def test_customer_name_and_seller_email_redacted(self):
+        data = {
+            "customer_name": "Arjun Reddy",
+            "seller_email": "support@seller.in",
+            "customer_id": "CUST-1001",
+            "shipping_status": "Delivered",
+        }
+        redacted = redact_pii_for_llm(data)
+        assert redacted["customer_name"] == "[REDACTED]"
+        assert redacted["seller_email"] == "[REDACTED]"
+        assert redacted["customer_id"] == "CUST-1001"
+
 
 class TestMedicalEmergencyDetection:
     """Emergency symptoms must be deterministically detected."""

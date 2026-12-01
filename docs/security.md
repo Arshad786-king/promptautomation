@@ -58,10 +58,10 @@ Authorization is deterministic (string comparison), not LLM-based.
 
 ## 4. PII Redaction
 
-**Control:** Customer email, phone, payment method are redacted before Gemini API calls.  
+**Control:** Personal and seller contact fields are redacted before Gemini API calls.  
 **Implementation:** `services/safety_service.py::redact_pii_for_llm()`  
-**Fields redacted:** `customer_email`, `customer_phone`, `payment_method`, `seller_contact`, `password`, `card_number`, `cvv`, `bank_account`  
-**Risk mitigated:** Data minimization; prevents PII leakage to third-party AI services.
+**Fields redacted:** `customer_name`, `customer_email`, `customer_phone`, `payment_method`, `seller_contact`, `seller_email`, `address`, `password`, `card_number`, `cvv`, `bank_account`, `token`, `jwt`, `secret`  
+**Risk mitigated:** Data minimization; reduces PII exposure to third-party AI services. Note: freeform user prompt text entered directly by the user is still sent for NLU.
 
 ---
 
@@ -71,17 +71,17 @@ Authorization is deterministic (string comparison), not LLM-based.
 **Implementation:** `services/safety_service.py::_check_prompt_injection()`  
 **Patterns detected:** "ignore previous instructions", "reveal API key", "DROP TABLE", DAN-style jailbreak attempts, etc.  
 **Response:** Matched substrings replaced with `[REMOVED]`; event logged at WARNING level.  
-**Risk mitigated:** LLM manipulation via adversarial input.
+**Limitations:** Regex-based filtering is a heuristic defense-in-depth control and **does not block every prompt injection or social-engineering attack**.
 
 ---
 
 ## 6. Medical Emergency Detection (Deterministic)
 
-**Control:** Emergency symptoms are detected using compiled regex patterns — the LLM is never trusted for emergency decisions.  
+**Control:** Emergency symptoms are detected using compiled regex patterns before any Gemini LLM call (`Orchestrator.process()` Stage 1.5 and Stage 2.5, plus `MedicalAgent.analyze()` Step 1).  
 **Implementation:** `services/safety_service.py::check_medical_safety()`  
-**Patterns:** English + Telugu romanized + Hindi romanized emergency keywords  
-**Response:** Immediate emergency warning message shown before any LLM output.  
-**Risk mitigated:** Missed emergency due to AI hallucination or low confidence.
+**Patterns:** English (including common misspellings and stroke signs) + Telugu romanized + Hindi romanized emergency keywords.  
+**Response:** Immediate emergency warning message returned with zero unnecessary LLM calls.  
+**Limitations:** Deterministic keyword/regex matching **cannot guarantee detection of every medical emergency**; users must still seek professional medical assessment when unwell.
 
 ---
 

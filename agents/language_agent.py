@@ -73,7 +73,7 @@ class LanguageAgent:
 
         except GeminiServiceError as exc:
             logger.error("Language agent Gemini call failed: %s", exc)
-            # Return a safe fallback LanguageAnalysis so the pipeline continues
+            # Do NOT mask AI service unavailability as user ambiguity
             return LanguageAnalysis(
                 original_input=raw_input,
                 detected_language="Unknown",
@@ -82,8 +82,10 @@ class LanguageAgent:
                 has_grammar_errors=False,
                 corrected_text=raw_input,
                 normalized_english=raw_input,
-                detected_intent="Unable to determine intent due to AI service error.",
-                is_ambiguous=True,
-                ambiguity_reason="AI service unavailable.",
-                clarification_question="Could you please rephrase your request?",
+                detected_intent="AI language analysis temporarily unavailable.",
+                is_ambiguous=False,
+                ambiguity_reason=None,
+                clarification_question=None,
+                service_error=True,
+                error_message=str(exc),
             )
